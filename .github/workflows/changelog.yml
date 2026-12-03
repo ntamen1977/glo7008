@@ -1,0 +1,100 @@
+on:
+  push:
+    branches:
+      - main
+
+name: changelog
+
+jobs:
+  get_changelogs:
+    name: Get Added Changelog Files
+    runs-on: ubuntu-latest
+
+    outputs:
+      added: ${{ steps.diff_changelogs.outputs.added }}
+
+    steps:
+      - uses: actions/checkout@v2
+        with:
+          fetch-depth: 2
+
+      - id: files
+        uses: jitterbit/get-changed-files@v1
+
+      - id: diff_changelogs
+        if: ${{ steps.files.outputs.added }}
+        env:
+          ADDED: ${{ steps.files.outputs.added }}
+        run: |
+          FORMATED=$(echo "$ADDED" | tr ' ' '\n')
+          REGX='^(changelog)/(\w+\.json)$'
+          FILTERED=$(echo "$FORMATED" | grep -E "$REGX" || true)
+
+          echo "Detected added changelogs: $FILTERED"
+
+          echo "added<<EOF" >> "$GITHUB_OUTPUT"
+          echo "$FILTERED" >> "$GITHUB_OUTPUT"
+          echo "EOF" >> "$GITHUB_OUTPUT"
+  notify:
+    needs: get_changelogs
+    if: ${{ needs.get_changelogs.outputs.added }}
+    name: Send ChangeLog Notifications
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v2
+
+      - uses: actions/setup-python@v4
+        with:
+          python-version: '3.10'
+
+      - name: setup
+        run: |
+          sudo apt-get install jq
+          pip install pathlib
+          pip install jinja-cli
+      - name: Send ChangeLog Notifications
+        env:
+          SECURITY: ${{ secrets.TEAMS_WH_SECURITY }}
+          SUPPORT: ${{ secrets.TEAMS_WH_SUPPORT }}
+          FILTERED: ${{ needs.get_changelogs.outputs.added }}
+        run: |
+          TEMPLATE_PATH="changelog/.template/default.js"
+          HEADERS="Content-Type: application/json"
+
+          echo "Detected changelog update: $FILTERED"
+
+          for FILE in $FILTERED; do
+            echo "Processing changelog: $FILE"
+
+            CHANNELS=$(jq -r '.notify[]' "$FILE")
+
+            echo "Found channels: $CHANNELS"
+
+            for CHANNEL in $CHANNELS; do
+              echo "Sending notification to $CHANNEL"
+
+              case "$CHANNEL" in
+                SECURITY)
+                  URL="$SECURITY"
+                  ;;
+                SUPPORT)
+                  URL="$SUPPORT"
+                  ;;
+                *)
+                  echo "Unknown channel: $CHANNEL"
+                  exit 1
+                  ;;
+              esac
+
+              if [ -z "$URL" ]; then
+                echo "Missing webhook for $CHANNEL"
+                exit 1
+              fi
+
+              jinja -u debug -d "$FILE" "$TEMPLATE_PATH" |
+                curl --fail-with-body -X POST \
+                  -H "$HEADERS" \
+                  --data @- "$URL"
+            done
+          done
