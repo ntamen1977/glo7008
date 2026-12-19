@@ -1,0 +1,24 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: admin-ingress
+  labels:
+    app: admin
+  annotations:
+    haproxy.org/path-rewrite: '/admin/(.*) /\1'
+    haproxy.org/ssl-redirect: "true"
+    haproxy.org/ssl-redirect-port: "443"
+spec:
+  ingressClassName: haproxy
+  tls:
+    - secretName: sentence-analyzer-tls
+  rules:
+    - http:
+        paths:
+          - path: /admin/feedback
+            pathType: Exact
+            backend:
+              service:
+                name: feedback-api
+                port:
+                  number: 9000

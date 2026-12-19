@@ -1,0 +1,17 @@
+FROM python:3.8-slim-buster
+
+COPY api /app
+
+WORKDIR /app
+
+RUN pip3 install -r requirements.txt Werkzeug==2.0.3
+
+RUN python3 -m textblob.download_corpora
+
+RUN python3 -m nltk.downloader -e punkt_tab
+
+EXPOSE 5000
+
+ENTRYPOINT ["python3"]
+
+CMD ["logic_server.py"]

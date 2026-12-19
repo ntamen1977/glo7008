@@ -1,0 +1,48 @@
+controller:
+  kind: DaemonSet
+
+  ingressClass: haproxy
+
+  ingressClassResource:
+    name: haproxy
+    default: false
+
+  daemonset:
+    useHostNetwork: false
+    useHostPort: true
+    hostPorts:
+      http: 80
+      https: 443
+
+  service:
+    enabled: false
+    enablePorts:
+      http: true
+      https: true
+      quic: false
+      stat: true
+      admin: false
+
+  publishService:
+    enabled: false
+
+  prometheus:
+    enabled: true
+
+  pprof:
+    enabled: false
+
+  extraArgs:
+    - --disable-quic
+
+  tolerations:
+    - key: node-role.kubernetes.io/control-plane
+      operator: Exists
+      effect: NoSchedule
+
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      memory: 512Mi

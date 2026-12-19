@@ -1,0 +1,82 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: feedback-api-headless
+  labels:
+    app: feedback-api
+spec:
+  clusterIP: None
+  selector:
+    app: feedback-api
+  ports:
+    - name: http
+      port: 5001
+      targetPort: 5001
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: feedback-api
+  labels:
+    app: feedback-api
+spec:
+  serviceName: feedback-api-headless
+  replicas: 2
+  podManagementPolicy: OrderedReady
+  selector:
+    matchLabels:
+      app: feedback-api
+  template:
+    metadata:
+      labels:
+        app: feedback-api
+    spec:
+      containers:
+        - name: feedback-api
+          image: ntamen1977/feedback-api:submission
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 5001
+          env:
+            - name: ASPNETCORE_URLS
+              value: "http://0.0.0.0:5001"
+            - name: DATABASE_DIR
+              value: "/usr/db"
+          volumeMounts:
+            - name: feedback-storage
+              mountPath: /usr/db
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 5001
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 5001
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 3
+      volumes:
+        - name: feedback-storage
+          persistentVolumeClaim:
+            claimName: feedback-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: feedback-api
+  labels:
+    app: feedback-api
+spec:
+  type: ClusterIP
+  selector:
+    app: feedback-api
+  ports:
+    - name: http
+      port: 9000
+      targetPort: 5001
+      protocol: TCP
